@@ -1,54 +1,17 @@
 import { NextResponse } from 'next/server';
-import { createClient } from '@/lib/supabase/server';
-import { createAdminClient } from '@/lib/supabase/admin';
-import { isAdminEmail } from '@/lib/admin';
+import { getAdminUser } from '@/lib/session';
+import { completedDaysByUser, listContacts } from '@/lib/admin-data';
 import { toCsv, csvFilename } from '@/lib/csv';
 import { labelForSource, promoCodeForSource } from '@/lib/config';
 
 export const dynamic = 'force-dynamic';
 
-type ContactRow = {
-  user_id: string;
-  first_name: string;
-  last_name: string;
-  email: string;
-  phone: string | null;
-  referral_source: string | null;
-  created_at: string;
-};
-
-type TrackerDayRow = { user_id: string; completed: boolean };
-
 export async function GET() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user || !isAdminEmail(user.email)) {
+  if (!(await getAdminUser())) {
     return new NextResponse('Not found', { status: 404 });
   }
 
-  const admin = createAdminClient();
-  const [contactsRes, daysRes] = await Promise.all([
-    admin
-      .from('contacts')
-      .select('user_id, first_name, last_name, email, phone, referral_source, created_at')
-      .order('created_at', { ascending: false })
-      .returns<ContactRow[]>(),
-    admin
-      .from('tracker_days')
-      .select('user_id, completed')
-      .returns<TrackerDayRow[]>(),
-  ]);
-
-  const contacts = contactsRes.data ?? [];
-  const completedByUser = new Map<string, number>();
-  for (const d of daysRes.data ?? []) {
-    if (d.completed) {
-      completedByUser.set(d.user_id, (completedByUser.get(d.user_id) ?? 0) + 1);
-    }
-  }
+  const [contacts, completedByUser] = await Promise.all([listContacts(), completedDaysByUser()]);
 
   const headers = [
     'first_name',

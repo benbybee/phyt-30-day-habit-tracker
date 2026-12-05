@@ -1,52 +1,18 @@
 import { NextResponse } from 'next/server';
-import { createClient } from '@/lib/supabase/server';
-import { createAdminClient } from '@/lib/supabase/admin';
-import { isAdminEmail } from '@/lib/admin';
+import { getAdminUser } from '@/lib/session';
+import { listContacts, listFeedback, type ContactRow } from '@/lib/admin-data';
 import { toCsv, csvFilename } from '@/lib/csv';
 
 export const dynamic = 'force-dynamic';
 
-type FeedbackRow = {
-  id: string;
-  user_id: string;
-  rating: number;
-  comments: string | null;
-  created_at: string;
-};
-
-type ContactRow = {
-  user_id: string;
-  first_name: string;
-  last_name: string;
-  email: string;
-};
-
 export async function GET() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user || !isAdminEmail(user.email)) {
+  if (!(await getAdminUser())) {
     return new NextResponse('Not found', { status: 404 });
   }
 
-  const admin = createAdminClient();
-  const [feedbackRes, contactsRes] = await Promise.all([
-    admin
-      .from('feedback_submissions')
-      .select('id, user_id, rating, comments, created_at')
-      .order('created_at', { ascending: false })
-      .returns<FeedbackRow[]>(),
-    admin
-      .from('contacts')
-      .select('user_id, first_name, last_name, email')
-      .returns<ContactRow[]>(),
-  ]);
-
-  const feedback = feedbackRes.data ?? [];
+  const [feedback, contacts] = await Promise.all([listFeedback(), listContacts()]);
   const contactById = new Map<string, ContactRow>();
-  for (const c of contactsRes.data ?? []) contactById.set(c.user_id, c);
+  for (const c of contacts) contactById.set(c.user_id, c);
 
   const headers = [
     'rating',

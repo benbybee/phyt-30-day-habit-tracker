@@ -16,7 +16,6 @@ import { CATEGORY_COLORS } from '@/lib/config';
 import { signOut } from '@/app/actions/auth';
 
 type Props = {
-  userId: string;
   userEmail: string;
   firstName?: string;
   promoCode: string;
@@ -24,7 +23,6 @@ type Props = {
 };
 
 export default function TrackerClient({
-  userId,
   userEmail,
   firstName,
   promoCode,
@@ -74,7 +72,7 @@ export default function TrackerClient({
 
   return (
     <>
-      <TrackerSync userId={userId} />
+      <TrackerSync />
       <main className="max-w-6xl mx-auto my-4 p-4 rounded-xl shadow-sm sm:my-8 sm:p-8 sm:rounded-2xl bg-white">
         <header className="mb-6 sm:mb-8">
           <div className="flex flex-wrap items-center justify-center gap-3 sm:justify-end">
@@ -150,7 +148,6 @@ export default function TrackerClient({
 
         <RewardReveal
           open={rewardOpen}
-          userId={userId}
           code={promoCode}
           onClose={dismissReward}
         />

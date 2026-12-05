@@ -1,25 +1,21 @@
 'use client';
 
 import { useEffect } from 'react';
-import { createClient } from '@/lib/supabase/browser';
 import { useTrackerStore, type DayState } from '@/lib/state';
 import {
-  clearTracker,
-  saveAllDays,
-  saveDay,
-  saveState,
-} from '@/lib/tracker-repo';
-
-type Props = { userId: string };
+  clearTrackerAction,
+  saveDaysAction,
+  saveStateAction,
+} from '@/app/actions/tracker';
 
 /**
- * Subscribes to Zustand store changes and persists them to Supabase.
+ * Subscribes to Zustand store changes and persists them through server
+ * actions, which take the user from the session (never from the browser).
  * Store initialization happens in the parent (TrackerClient) so selectors
  * are populated on first render — this only handles writes.
  */
-export function TrackerSync({ userId }: Props) {
+export function TrackerSync() {
   useEffect(() => {
-    const supabase = createClient();
     let labelTimer: ReturnType<typeof setTimeout> | null = null;
 
     const unsubscribe = useTrackerStore.subscribe((state, prev) => {
@@ -39,17 +35,15 @@ export function TrackerSync({ userId }: Props) {
           (d) => !d.completed && !d.fruits && !d.veggies && !d.fiberSpice && !d.other,
         );
         if (allEmpty) {
-          void clearTracker(supabase, userId, {
+          void clearTrackerAction({
             otherLabel: state.otherLabel,
             fiberSpiceEnabled: state.fiberSpiceEnabled,
           });
         } else {
-          void saveAllDays(supabase, userId, state.days);
+          void saveDaysAction(state.days);
         }
       } else if (dayChanges.length > 0) {
-        for (const d of dayChanges) {
-          void saveDay(supabase, userId, d);
-        }
+        void saveDaysAction(dayChanges);
       }
 
       // Reward + fiberSpiceEnabled state changes — write immediately.
@@ -60,7 +54,7 @@ export function TrackerSync({ userId }: Props) {
         state.fiberSpiceEnabled !== prev.fiberSpiceEnabled;
 
       if (stateChanged) {
-        void saveState(supabase, userId, {
+        void saveStateAction({
           otherLabel: state.otherLabel,
           fiberSpiceEnabled: state.fiberSpiceEnabled,
           rewardUnlocked: state.rewardUnlocked,
@@ -73,7 +67,7 @@ export function TrackerSync({ userId }: Props) {
       if (state.otherLabel !== prev.otherLabel) {
         if (labelTimer) clearTimeout(labelTimer);
         labelTimer = setTimeout(() => {
-          void saveState(supabase, userId, {
+          void saveStateAction({
             otherLabel: state.otherLabel,
             fiberSpiceEnabled: state.fiberSpiceEnabled,
             rewardUnlocked: state.rewardUnlocked,
@@ -88,7 +82,7 @@ export function TrackerSync({ userId }: Props) {
       unsubscribe();
       if (labelTimer) clearTimeout(labelTimer);
     };
-  }, [userId]);
+  }, []);
 
   return null;
 }
