@@ -44,6 +44,8 @@ export const auth = betterAuth({
     autoSignInAfterVerification: true,
     sendVerificationEmail: async ({ user, url }) => sendAuthEmail('confirm', user.email, url),
   },
+  // Reset/verification tokens are stored hashed, so a database read can't use them.
+  verification: { storeIdentifier: 'hashed' },
   plugins: [nextCookies()],
 });
 
