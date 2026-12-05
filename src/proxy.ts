@@ -1,34 +1,21 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { createServerClient } from '@supabase/ssr';
+import { auth } from '@/lib/auth';
 
-const PUBLIC_PATHS = ['/', '/login', '/signup', '/forgot-password', '/auth/callback'];
+const PUBLIC_PATHS = ['/', '/login', '/signup', '/forgot-password', '/reset-password'];
 
 export async function proxy(request: NextRequest) {
-  let response = NextResponse.next({ request });
-
-  const supabase = createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-    {
-      cookies: {
-        getAll() {
-          return request.cookies.getAll();
-        },
-        setAll(cookiesToSet) {
-          cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value));
-          response = NextResponse.next({ request });
-          cookiesToSet.forEach(({ name, value, options }) =>
-            response.cookies.set(name, value, options),
-          );
-        },
-      },
-    },
-  );
-
-  // IMPORTANT: must call getUser() to refresh the session if expired.
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // Full session check (proxy runs on Node), not just cookie presence, so a
+  // stale cookie can't bounce between /login and /tracker. Pages re-check.
+  // Any refreshed session cookie is passed on, keeping active users signed in.
+  const { headers: authHeaders, response: session } = await auth.api.getSession({
+    headers: request.headers,
+    returnHeaders: true,
+  });
+  const user = session?.user ?? null;
+  const withCookies = (res: NextResponse) => {
+    for (const cookie of authHeaders.getSetCookie()) res.headers.append('set-cookie', cookie);
+    return res;
+  };
 
   const { pathname } = request.nextUrl;
   const isPublic = PUBLIC_PATHS.some((p) =>
@@ -40,7 +27,7 @@ export async function proxy(request: NextRequest) {
     const url = request.nextUrl.clone();
     url.pathname = '/login';
     url.searchParams.set('next', pathname);
-    return NextResponse.redirect(url);
+    return withCookies(NextResponse.redirect(url));
   }
 
   // Signed in + on login/signup → bounce to tracker.
@@ -48,10 +35,10 @@ export async function proxy(request: NextRequest) {
     const url = request.nextUrl.clone();
     url.pathname = '/tracker';
     url.search = '';
-    return NextResponse.redirect(url);
+    return withCookies(NextResponse.redirect(url));
   }
 
-  return response;
+  return withCookies(NextResponse.next());
 }
 
 export const config = {

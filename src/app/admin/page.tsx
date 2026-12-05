@@ -1,71 +1,22 @@
 import { notFound, redirect } from 'next/navigation';
-import { createClient } from '@/lib/supabase/server';
-import { createAdminClient } from '@/lib/supabase/admin';
+import { getSessionUser } from '@/lib/session';
 import { isAdminEmail } from '@/lib/admin';
+import { completedDaysByUser, listContacts, listFeedback, type ContactRow } from '@/lib/admin-data';
 import { signOut } from '@/app/actions/auth';
-
-type ContactRow = {
-  user_id: string;
-  first_name: string;
-  last_name: string;
-  email: string;
-  phone: string | null;
-  created_at: string;
-};
-
-type FeedbackRow = {
-  id: string;
-  user_id: string;
-  rating: number;
-  comments: string | null;
-  created_at: string;
-};
-
-type TrackerDayRow = {
-  user_id: string;
-  completed: boolean;
-};
 
 export const dynamic = 'force-dynamic';
 
 export default async function AdminPage() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getSessionUser();
 
   if (!user) redirect('/login');
   if (!isAdminEmail(user.email)) notFound();
 
-  const admin = createAdminClient();
-  const [contactsRes, feedbackRes, daysRes] = await Promise.all([
-    admin
-      .from('contacts')
-      .select('user_id, first_name, last_name, email, phone, created_at')
-      .order('created_at', { ascending: false })
-      .returns<ContactRow[]>(),
-    admin
-      .from('feedback_submissions')
-      .select('id, user_id, rating, comments, created_at')
-      .order('created_at', { ascending: false })
-      .returns<FeedbackRow[]>(),
-    admin
-      .from('tracker_days')
-      .select('user_id, completed')
-      .returns<TrackerDayRow[]>(),
+  const [contacts, feedback, completedByUser] = await Promise.all([
+    listContacts(),
+    listFeedback(),
+    completedDaysByUser(),
   ]);
-
-  const contacts = contactsRes.data ?? [];
-  const feedback = feedbackRes.data ?? [];
-  const days = daysRes.data ?? [];
-
-  // Per-user completion counts.
-  const completedByUser = new Map<string, number>();
-  for (const d of days) {
-    if (d.completed) {
-      completedByUser.set(d.user_id, (completedByUser.get(d.user_id) ?? 0) + 1);
-    }
-  }
 
   // Build lookup so feedback rows can show the submitter name/email.
   const contactById = new Map<string, ContactRow>();

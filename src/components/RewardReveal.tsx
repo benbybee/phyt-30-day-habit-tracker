@@ -11,11 +11,10 @@ import {
 } from '@/components/ui/dialog';
 import { toast } from 'sonner';
 import { DEFAULT_PROMO_CODE, DISCOUNT_URL } from '@/lib/config';
-import { createClient } from '@/lib/supabase/browser';
+import { submitFeedbackAction } from '@/app/actions/tracker';
 
 type Props = {
   open: boolean;
-  userId: string;
   /** Promo code shown on completion — derived from the user's signup channel. */
   code?: string;
   onClose: () => void;
@@ -23,7 +22,7 @@ type Props = {
 
 type View = 'reward' | 'feedback' | 'thanks';
 
-export function RewardReveal({ open, userId, code = DEFAULT_PROMO_CODE, onClose }: Props) {
+export function RewardReveal({ open, code = DEFAULT_PROMO_CODE, onClose }: Props) {
   const [view, setView] = useState<View>('reward');
   const [rating, setRating] = useState<number | null>(null);
   const [comments, setComments] = useState('');
@@ -52,15 +51,12 @@ export function RewardReveal({ open, userId, code = DEFAULT_PROMO_CODE, onClose 
   const submitFeedback = () => {
     if (rating === null) return;
     startSubmit(async () => {
-      const supabase = createClient();
-      const { error } = await supabase.from('feedback_submissions').insert({
-        user_id: userId,
-        rating,
-        comments: comments.trim() || null,
-      });
-      if (error) {
+      const result = await submitFeedbackAction(rating, comments.trim() || null).catch(
+        (err: unknown) => ({ ok: false as const, error: String(err) }),
+      );
+      if (!result.ok) {
         toast.error('Could not submit feedback. Please try again.');
-        console.error('[feedback] insert failed', error);
+        console.error('[feedback] insert failed', result.error);
         return;
       }
       setView('thanks');
