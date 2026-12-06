@@ -1,25 +1,20 @@
 // @vitest-environment node
-import { describe, expect, it, vi } from 'vitest';
-
-const query = vi.fn();
-vi.mock('@/lib/db', () => ({ pool: { query } }));
-
-const { GET } = await import('./route');
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { GET, dynamic } from './route';
 
 describe('GET /api/health', () => {
-  it('returns 200 { ok: true } after SELECT 1 succeeds', async () => {
-    query.mockImplementation(async () => ({ rows: [{ '?column?': 1 }] }));
-    const res = await GET();
+  it('returns 200 { ok: true }, uncached', async () => {
+    const res = GET();
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ ok: true });
-    expect(query).toHaveBeenCalledWith('select 1');
+    expect(res.headers.get('cache-control')).toBe('no-store');
+    expect(dynamic).toBe('force-dynamic');
   });
 
-  it('returns 503 when the database query fails', async () => {
-    query.mockImplementation(() => Promise.reject(new Error('connection refused')));
-    vi.spyOn(console, 'error').mockImplementation(() => {});
-    const res = await GET();
-    expect(res.status).toBe(503);
-    expect(await res.json()).toEqual({ ok: false });
+  it('imports nothing from the app', () => {
+    const src = readFileSync(path.join(__dirname, 'route.ts'), 'utf8');
+    expect(src).not.toMatch(/from\s+['"](@\/|\.)/);
   });
 });
